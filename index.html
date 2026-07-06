@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>EcoVitality</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="EcoVitality">
+    <link rel="apple-touch-icon" href="https://img.icons8.com/fluency/512/leaf.png">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --primary: #4CAF50;
+            --secondary: #03A9F4;
+            --tertiary: #FBC02D;
+            --error: #F44336;
+            --background: #000000;
+            --surface: #121212;
+            --on-surface: #FFFFFF;
+            --on-surface-variant: rgba(255, 255, 255, 0.7);
+        }
+
+        body {
+            margin: 0; padding: 0;
+            background-color: var(--background);
+            color: var(--on-surface);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            display: flex; flex-direction: column; height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Auth Screen */
+        #auth-screen {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--background); z-index: 2000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 30px; text-align: center;
+        }
+
+        .auth-card {
+            width: 100%; max-width: 400px;
+            background: var(--surface); padding: 30px; border-radius: 24px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .auth-input {
+            width: 100%; padding: 15px; margin-bottom: 15px;
+            background: #1A1A1A; border: 1px solid #333; border-radius: 12px;
+            color: white; font-size: 16px; box-sizing: border-box;
+        }
+
+        .btn-auth {
+            width: 100%; padding: 15px; background: var(--primary);
+            color: white; border: none; border-radius: 12px;
+            font-weight: bold; font-size: 16px; cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .btn-auth:active { transform: scale(0.98); }
+
+        /* Main Layout */
+        .content { flex: 1; overflow-y: auto; padding: 20px; padding-bottom: 90px; display: none; }
+
+        h1 { font-size: 32px; font-weight: 800; color: var(--primary); margin-top: 20px; margin-bottom: 20px; }
+        h2 { font-size: 20px; font-weight: bold; margin-top: 30px; margin-bottom: 15px; }
+
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; right: 0;
+            height: 70px; background: var(--surface);
+            display: none; justify-content: space-around; align-items: center;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: env(safe-area-inset-bottom); z-index: 1000;
+        }
+
+        .nav-item { display: flex; flex-direction: column; align-items: center; color: var(--on-surface-variant); text-decoration: none; font-size: 10px; cursor: pointer; }
+        .nav-item.active { color: var(--primary); }
+        .nav-item i { font-size: 20px; margin-bottom: 4px; }
+
+        .screen { display: none; width: 100%; max-width: 600px; margin: 0 auto; }
+        .screen.active { display: block; }
+
+        /* Dashboard Components */
+        .rings-container {
+            position: relative; width: 240px; height: 240px;
+            margin: 0 auto 30px auto; display: flex; align-items: center; justify-content: center;
+        }
+        svg.vitality-rings { transform: rotate(-90deg); }
+        circle { fill: none; stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset 0.8s ease; }
+        .ring-bg { opacity: 0.1; }
+
+        .center-vitality { position: absolute; text-align: center; }
+        .center-vitality i { font-size: 24px; color: var(--primary); }
+        .center-vitality span { display: block; font-size: 12px; font-weight: bold; margin-top: 4px; }
+
+        .metric-card {
+            padding: 15px; border-radius: 20px; text-align: center;
+            background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .metric-card .label { font-size: 11px; opacity: 0.6; margin-bottom: 4px; display: block; }
+        .metric-card .value { font-size: 18px; font-weight: bold; }
+
+        .grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .grid-3x3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+
+        .breakdown-item {
+            aspect-ratio: 0.85; background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; padding: 10px; text-align: center;
+        }
+        .breakdown-item i { font-size: 20px; margin-bottom: 8px; }
+        .breakdown-item .mode-name { font-size: 11px; font-weight: bold; }
+        .breakdown-item .mode-dist { font-size: 10px; opacity: 0.7; }
+
+        /* History Day Picker */
+        .day-picker { display: flex; overflow-x: auto; gap: 15px; padding-bottom: 15px; scrollbar-width: none; }
+        .day-picker::-webkit-scrollbar { display: none; }
+        .day-item { display: flex; flex-direction: column; align-items: center; min-width: 55px; cursor: pointer; }
+        .day-item span { font-size: 12px; opacity: 0.6; margin-bottom: 6px; }
+        .day-circle { width: 50px; height: 50px; border-radius: 50%; background: var(--surface); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; position: relative; }
+        .day-item.selected .day-circle { background: rgba(76, 175, 80, 0.2); color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+
+        .card { background: var(--surface); border-radius: 24px; padding: 20px; margin-bottom: 15px; border: 1px solid rgba(255, 255, 255, 0.05); }
+
+        /* Rewards */
+        .xp-header { background: var(--primary); padding: 24px; border-radius: 24px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
+        .reward-card { background: var(--surface); padding: 18px; border-radius: 20px; margin-bottom: 12px; border: 1px solid rgba(255, 255, 255, 0.05); }
+        .progress-bar { height: 8px; background: #222; border-radius: 4px; margin-top: 10px; overflow: hidden; }
+        .progress-fill { height: 100%; transition: width 0.5s ease; }
+
+        /* Profile */
+        .profile-header { text-align: center; margin-bottom: 30px; }
+        .profile-img-large { width: 140px; height: 140px; border-radius: 50%; background: rgba(76, 175, 80, 0.1); margin: 20px auto; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 3px solid var(--primary); }
+        .profile-img-large i { font-size: 80px; color: var(--primary); }
+        .profile-img-large img { width: 100%; height: 100%; object-fit: cover; }
+
+        /* App Install Prompt */
+        #install-prompt {
+            background: var(--surface); padding: 20px; border-radius: 20px; margin-top: 20px; text-align: center; display: none;
+        }
+
+        .btn-logout { width: 100%; padding: 18px; background: var(--error); color: white; border: none; border-radius: 16px; font-weight: bold; font-size: 16px; margin-top: 40px; cursor: pointer; }
+
+    </style>
+</head>
+<body>
+
+    <!-- Auth Screen -->
+    <div id="auth-screen">
+        <div class="auth-card">
+            <i class="fas fa-leaf" style="font-size: 60px; color: var(--primary); margin-bottom: 20px;"></i>
+            <h1 style="margin-top: 0; color: white;">EcoVitality</h1>
+            <p style="opacity: 0.7; margin-bottom: 30px;">Cross-Platform Web Experience</p>
+            <input type="email" id="email" class="auth-input" placeholder="Email Address">
+            <input type="password" id="password" class="auth-input" placeholder="Password">
+            <button class="btn-auth" id="login-btn">Login / Sign Up</button>
+            <p id="auth-error" style="color: var(--error); font-size: 12px; margin-top: 15px; min-height: 14px;"></p>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="content" id="main-content">
+        <!-- Dashboard -->
+        <div id="dashboard" class="screen active">
+            <h1>Overview</h1>
+            <div class="rings-container">
+                <svg class="vitality-rings" width="240" height="240">
+                    <circle class="ring-bg" cx="120" cy="120" r="105" stroke="#FBC02D"></circle>
+                    <circle id="ring-xp" cx="120" cy="120" r="105" stroke="#FBC02D" stroke-dasharray="660" stroke-dashoffset="660"></circle>
+
+                    <circle class="ring-bg" cx="120" cy="120" r="85" stroke="#03A9F4"></circle>
+                    <circle id="ring-eco" cx="120" cy="120" r="85" stroke="#03A9F4" stroke-dasharray="534" stroke-dashoffset="534"></circle>
+
+                    <circle class="ring-bg" cx="120" cy="120" r="65" stroke="#4CAF50"></circle>
+                    <circle id="ring-saved" cx="120" cy="120" r="65" stroke="#4CAF50" stroke-dasharray="408" stroke-dashoffset="408"></circle>
+
+                    <circle class="ring-bg" cx="120" cy="120" r="45" stroke="#F44336"></circle>
+                    <circle id="ring-prod" cx="120" cy="120" r="45" stroke="#F44336" stroke-dasharray="282" stroke-dashoffset="282"></circle>
+                </svg>
+                <div class="center-vitality"><i class="fas fa-leaf"></i><span>Vitality</span></div>
+            </div>
+
+            <div class="grid-2x2">
+                <div class="metric-card"><span class="label">Total XP</span><span id="txt-xp" class="value" style="color: #FBC02D;">0</span></div>
+                <div class="metric-card"><span class="label">Eco Score</span><span id="txt-eco" class="value" style="color: #03A9F4;">0</span></div>
+                <div class="metric-card"><span class="label">CO2 Saved</span><span id="txt-saved" class="value" style="color: #4CAF50;">0.00kg</span></div>
+                <div class="metric-card"><span class="label">Produced</span><span id="txt-prod" class="value" style="color: #F44336;">0.00kg</span></div>
+            </div>
+
+            <h2>Travel Breakdown (Today)</h2>
+            <div class="grid-3x3" id="breakdown-grid"></div>
+        </div>
+
+        <!-- Track -->
+        <div id="track" class="screen">
+            <h1>Track Activity</h1>
+            <div class="card" style="text-align: center; padding: 40px 20px;">
+                <i class="fas fa-mobile-alt" style="font-size: 50px; color: var(--primary); margin-bottom: 20px;"></i>
+                <h3 style="margin: 0;">Use Native App for GPS</h3>
+                <p style="opacity: 0.7; font-size: 14px;">Live tracking and GPS data are managed by the Android native app for maximum accuracy.</p>
+                <p style="opacity: 0.5; font-size: 12px;">The Web App is optimized for viewing your progress and history on iOS.</p>
+            </div>
+        </div>
+
+        <!-- History -->
+        <div id="history" class="screen">
+            <h1>Activity History</h1>
+            <div class="day-picker" id="day-picker"></div>
+            <div class="card" id="history-details">
+                <h2 style="margin-top:0; text-align: center;" id="selected-day-title">Today</h2>
+                <div style="display: flex; justify-content: center; margin: 20px 0;">
+                    <div class="rings-container" style="width:160px; height:160px; margin: 0;">
+                        <svg width="160" height="160" style="transform: rotate(-90deg);">
+                            <circle cx="80" cy="80" r="70" stroke="#FBC02D" stroke-width="8" stroke-dasharray="440" id="hist-ring-xp" fill="none"></circle>
+                            <circle cx="80" cy="80" r="55" stroke="#03A9F4" stroke-width="8" stroke-dasharray="345" id="hist-ring-eco" fill="none"></circle>
+                            <circle cx="80" cy="80" r="40" stroke="#4CAF50" stroke-width="8" stroke-dasharray="251" id="hist-ring-saved" fill="none"></circle>
+                        </svg>
+                    </div>
+                </div>
+                <div class="grid-3x3" style="text-align: center;">
+                    <div><span class="label">Steps</span><span id="hist-txt-steps" style="font-weight: bold;">0</span></div>
+                    <div><span class="label">XP</span><span id="hist-txt-xp" style="font-weight: bold;">0</span></div>
+                    <div><span class="label">Saved</span><span id="hist-txt-saved" style="font-weight: bold;">0.0kg</span></div>
+                </div>
+            </div>
+            <h2>Logged Trips</h2>
+            <div id="history-log-list"></div>
+        </div>
+
+        <!-- Rewards -->
+        <div id="rewards" class="screen">
+            <h1>Rewards</h1>
+            <div class="xp-header">
+                <div>
+                    <div style="font-size:14px; opacity:0.8;">Total Vitality XP</div>
+                    <div id="txt-reward-xp" style="font-size:28px; font-weight:bold;">0 XP</div>
+                </div>
+                <i class="fas fa-stars" style="font-size:40px; color:rgba(255,255,255,0.3);"></i>
+            </div>
+            <h2>Available Rewards</h2>
+            <div id="reward-list"></div>
+        </div>
+
+        <!-- Profile -->
+        <div id="profile" class="screen">
+            <h1>My Profile</h1>
+            <div class="profile-header">
+                <div class="profile-img-large" id="profile-img-container"><i class="fas fa-user-circle"></i></div>
+                <div id="txt-profile-name" style="font-size:24px; font-weight:bold;">...</div>
+                <div id="txt-profile-email" style="font-size:14px; opacity:0.6;">...</div>
+            </div>
+
+            <div id="install-prompt">
+                <h3 style="margin-top:0;">Experience as an App</h3>
+                <p style="font-size: 13px; opacity: 0.8;">Tap the <b>Share</b> button and select <b>'Add to Home Screen'</b> to get the full AMOLED experience on your iPhone.</p>
+            </div>
+
+            <button class="btn-logout" id="logout-btn">Sign Out</button>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="bottom-nav" id="bottom-nav">
+        <a class="nav-item active" onclick="switchTab('dashboard', this)"><i class="fas fa-th-large"></i><span>Dashboard</span></a>
+        <a class="nav-item" onclick="switchTab('track', this)"><i class="fas fa-map-marker-alt"></i><span>Track</span></a>
+        <a class="nav-item" onclick="switchTab('history', this)"><i class="fas fa-history"></i><span>History</span></a>
+        <a class="nav-item" onclick="switchTab('rewards', this)"><i class="fas fa-gift"></i><span>Rewards</span></a>
+        <a class="nav-item" onclick="switchTab('profile', this)"><i class="fas fa-user-circle"></i><span>Profile</span></a>
+    </nav>
+
+    <script>
+        // CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyAhwKX4lmWbrXh-alPzfuZn5QCeuEs7U_g",
+            authDomain: "ecovitality-374d3.firebaseapp.com",
+            projectId: "ecovitality-374d3",
+            storageBucket: "ecovitality-374d3.appspot.com",
+            messagingSenderId: "591202898848",
+            appId: "1:591202898848:web:be4d2f0b6765c913898ac5"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        const loginOverlay = document.getElementById('auth-screen');
+        const mainContent = document.getElementById('main-content');
+        const bottomNav = document.getElementById('bottom-nav');
+        let currentUserData = null;
+
+        // AUTH
+        document.getElementById('login-btn').onclick = async () => {
+            const email = document.getElementById('email').value;
+            const pass = document.getElementById('password').value;
+            document.getElementById('auth-error').innerText = "Logging in...";
+            try {
+                await auth.signInWithEmailAndPassword(email, pass);
+            } catch (e) {
+                try {
+                    await auth.createUserWithEmailAndPassword(email, pass);
+                } catch (err) {
+                    document.getElementById('auth-error').innerText = err.message;
+                }
+            }
+        };
+
+        document.getElementById('logout-btn').onclick = () => auth.signOut();
+
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                loginOverlay.style.display = 'none';
+                mainContent.style.display = 'block';
+                bottomNav.style.display = 'flex';
+                loadUserData(user.uid, user.email);
+                if (window.navigator.standalone === false) {
+                    document.getElementById('install-prompt').style.display = 'block';
+                }
+            } else {
+                loginOverlay.style.display = 'flex';
+                mainContent.style.display = 'none';
+                bottomNav.style.display = 'none';
+            }
+        });
+
+        // SYNC
+        function loadUserData(uid, email) {
+            document.getElementById('txt-profile-email').innerText = email;
+            db.collection('users').doc(uid).onSnapshot(doc => {
+                if (doc.exists) {
+                    currentUserData = doc.data();
+                    renderAll();
+                }
+            });
+        }
+
+        function renderAll() {
+            if (!currentUserData) return;
+            const data = currentUserData;
+            const history = (data.history || []).map(h => {
+                const p = h.split('|');
+                return { date: p[0], type: p[1], dist: parseFloat(p[2]), co2: parseFloat(p[3]) };
+            });
+
+            const today = new Date().toISOString().split('T')[0];
+            const todayTrips = history.filter(t => t.date === today);
+
+            let totalXp = history.reduce((acc, t) => acc + (t.type === 'Bike' || t.type === 'Walk' ? t.dist * 15 : (t.type === 'Bus' || t.type === 'Train' ? t.dist * 5 : 0)), 0);
+            let co2Saved = history.reduce((acc, t) => acc + (t.type === 'Bike' || t.type === 'Walk' ? t.dist * 0.16691 : 0), 0);
+            let co2Prod = history.reduce((acc, t) => acc + (t.type !== 'Bike' && t.type !== 'Walk' ? t.co2 : 0), 0);
+
+            // Dashboard
+            document.getElementById('txt-xp').innerText = Math.round(totalXp);
+            document.getElementById('txt-eco').innerText = "100/100";
+            document.getElementById('txt-saved').innerText = co2Saved.toFixed(2) + "kg";
+            document.getElementById('txt-prod').innerText = co2Prod.toFixed(2) + "kg";
+            document.getElementById('txt-reward-xp').innerText = Math.round(totalXp) + " XP";
+            document.getElementById('txt-profile-name').innerText = data.username || "Eco Warrior";
+
+            updateRing('ring-xp', totalXp, 1000, 660);
+            updateRing('ring-eco', 100, 100, 534);
+            updateRing('ring-saved', co2Saved, 10, 408);
+            updateRing('ring-prod', co2Prod, 5, 282);
+
+            const grid = document.getElementById('breakdown-grid');
+            grid.innerHTML = '';
+            const modes = [
+                {n:'Car', i:'car', c:'#F44336'}, {n:'Motorbike', i:'motorcycle', c:'#9C27B0'},
+                {n:'Bus', i:'bus', c:'#03A9F4'}, {n:'Train', i:'subway', c:'#4CAF50'},
+                {n:'Bike', i:'bicycle', c:'#FF9800'}, {n:'Walk', i:'walking', c:'#4CAF50'}
+            ];
+            modes.forEach(m => {
+                const dist = todayTrips.filter(t => t.type === m.n).reduce((acc, t) => acc + t.dist, 0);
+                grid.innerHTML += `<div class="breakdown-item"><i class="fas fa-${m.i}" style="color:${m.c}"></i><span class="mode-name">${m.n}</span><span class="mode-dist">${dist.toFixed(1)} km</span></div>`;
+            });
+
+            // Rewards
+            const rewardList = document.getElementById('reward-list');
+            rewardList.innerHTML = '';
+            const rewards = [
+                { title: 'Amazon Voucher', desc: '$5 Shopping Credit', req: 1000, color: '#FF9900', icon: 'shopping-bag' },
+                { title: 'Steam Voucher', desc: '$10 Wallet Code', req: 2500, color: '#171A21', icon: 'gamepad' },
+                { title: 'Fitbit Air', desc: 'Premium Fitness Tracker', req: 10000, color: '#00B0B9', icon: 'watch' },
+                { title: 'Eco Tablet', desc: 'Sustainable Tablet', req: 25000, color: '#4CAF50', icon: 'tablet-alt' }
+            ];
+            rewards.forEach(r => {
+                const prog = Math.min(totalXp / r.req, 1) * 100;
+                rewardList.innerHTML += `<div class="reward-card"><div style="display:flex; align-items:center; margin-bottom:15px;"><div style="width:45px; height:45px; background:${r.color}15; border-radius:50%; display:flex; align-items:center; justify-content:center; margin-right:15px;"><i class="fas fa-${r.icon}" style="color:${r.color}; font-size:20px;"></i></div><div style="flex:1;"><div style="font-weight:bold; font-size:16px;">${r.title}</div><div style="font-size:12px; opacity:0.6;">${r.desc}</div></div></div><div style="display:flex; justify-content:space-between; font-size:11px;"><span>${Math.max(r.req - Math.round(totalXp), 0)} XP left</span><span>${Math.round(prog)}%</span></div><div class="progress-bar"><div class="progress-fill" style="width:${prog}%; background:${r.color}"></div></div></div>`;
+            });
+
+            renderHistory(history);
+        }
+
+        function renderHistory(history) {
+            const picker = document.getElementById('day-picker');
+            picker.innerHTML = '';
+            const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+            for(let i=13; i>=0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                const dateStr = d.toISOString().split('T')[0];
+                const isSelected = i === 0;
+
+                const item = document.createElement('div');
+                item.className = 'day-item' + (isSelected ? ' selected' : '');
+                item.innerHTML = `<span>${days[d.getDay()]}</span><div class="day-circle">${d.getDate()}</div>`;
+                item.onclick = () => showDayDetails(dateStr, history, item);
+                picker.appendChild(item);
+                if (isSelected) showDayDetails(dateStr, history, item);
+            }
+        }
+
+        function showDayDetails(dateStr, history, el) {
+            document.querySelectorAll('.day-item').forEach(d => d.classList.remove('selected'));
+            el.classList.add('selected');
+
+            const dayTrips = history.filter(t => t.date === dateStr);
+            const xp = dayTrips.reduce((acc, t) => acc + (t.type === 'Bike' || t.type === 'Walk' ? t.dist * 15 : 5), 0);
+            const saved = dayTrips.reduce((acc, t) => acc + (t.type === 'Bike' || t.type === 'Walk' ? t.dist * 0.16691 : 0), 0);
+
+            document.getElementById('selected-day-title').innerText = new Date(dateStr).toLocaleDateString('en-US', { weekday:'long', day:'numeric', month:'short'});
+            document.getElementById('hist-txt-xp').innerText = Math.round(xp);
+            document.getElementById('hist-txt-saved').innerText = saved.toFixed(1) + "kg";
+
+            updateRing('hist-ring-xp', xp, 200, 440);
+            updateRing('hist-ring-eco', 100, 100, 345);
+            updateRing('hist-ring-saved', saved, 2, 251);
+
+            const logList = document.getElementById('history-log-list');
+            logList.innerHTML = '';
+            if (dayTrips.length === 0) logList.innerHTML = '<p style="text-align:center; opacity:0.5; margin-top:20px;">No logs for this day</p>';
+            dayTrips.forEach(t => {
+                logList.innerHTML += `<div class="card" style="display:flex; align-items:center;"><i class="fas fa-route" style="color:var(--primary); font-size:20px; margin-right:15px;"></i><div style="flex:1;"><div style="font-weight:bold;">${t.type}</div><div style="font-size:12px; opacity:0.6;">${t.dist.toFixed(1)} km</div></div><div style="text-align:right;"><div style="font-weight:bold;">${t.co2.toFixed(2)}kg</div><div style="font-size:10px; opacity:0.6;">Impact</div></div></div>`;
+            });
+        }
+
+        function updateRing(id, val, max, dash) {
+            const offset = dash - (Math.min(val / max, 1) * dash);
+            const ring = document.getElementById(id);
+            if (ring) ring.style.strokeDashoffset = offset;
+        }
+
+        function switchTab(id, el) {
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            el.classList.add('active');
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+    </script>
+</body>
+</html>

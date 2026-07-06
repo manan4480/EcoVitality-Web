@@ -1,0 +1,22 @@
+{
+  "name": "EcoVitality",
+  "short_name": "EcoVitality",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "description": "EcoVitality - Sustainable Transport Impact Tracker",
+  "icons": [
+    {
+      "src": "https://img.icons8.com/fluency/512/leaf.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+        "src": "https://img.icons8.com/fluency/192/leaf.png",
+        "sizes": "192x192",
+        "type": "image/png"
+    }
+  ]
+}
